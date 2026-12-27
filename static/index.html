@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Roomkey — Temporary Group Chat</title>
+    <style>
+      :root {
+        --bg: #0f1117;
+        --panel: #171a23;
+        --border: #272c3a;
+        --text: #e6e9ef;
+        --muted: #9aa3b2;
+        --accent: #4f7cff;
+        --accent-hover: #3b68eb;
+        --danger: #e05252;
+        --warn-bg: #2d2514;
+        --warn-border: #8a641b;
+        --warn-text: #f6c453;
+        --err-bg: #2d1619;
+        --err-border: #8f2d36;
+        --err-text: #f28b94;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family:
+          system-ui,
+          -apple-system,
+          Segoe UI,
+          Roboto,
+          sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .hidden {
+        display: none !important;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 24px;
+        width: 100%;
+        max-width: 420px;
+        margin: auto;
+      }
+      h1,
+      h2,
+      h3 {
+        margin-top: 0;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+      label {
+        display: block;
+        font-size: 0.85rem;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+      input,
+      textarea,
+      button {
+        font: inherit;
+        border-radius: 8px;
+      }
+      input,
+      textarea {
+        width: 100%;
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        padding: 10px 12px;
+      }
+      input:focus,
+      textarea:focus {
+        outline: 2px solid var(--accent);
+        border-color: transparent;
+      }
+      button {
+        cursor: pointer;
+        border: none;
+        padding: 10px 14px;
+        font-weight: 600;
+        background: var(--accent);
+        color: #fff;
+      }
+      button:hover:not(:disabled) {
+        background: var(--accent-hover);
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      button.secondary {
+        background: transparent;
+        border: 1px solid var(--border);
+        color: var(--text);
+      }
+      button.danger {
+        background: var(--danger);
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .divider {
+        border-top: 1px solid var(--border);
+        margin: 18px 0;
+      }
+      .banner {
+        padding: 10px 16px;
+        font-size: 0.9rem;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+      }
+      .banner.warn {
+        background: var(--warn-bg);
+        border-color: var(--warn-border);
+        color: var(--warn-text);
+      }
+      .banner.error {
+        background: var(--err-bg);
+        border-color: var(--err-border);
+        color: var(--err-text);
+      }
+      .error-box {
+        background: var(--err-bg);
+        border: 1px solid var(--err-border);
+        color: var(--err-text);
+        padding: 10px 12px;
+        border-radius: 8px;
+        font-size: 0.9rem;
+      }
+
+      /* Chat Workspace */
+      #chat-view {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+      }
+      .topbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 18px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+        gap: 12px;
+      }
+      .room-code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.08em;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        padding: 4px 10px;
+        border-radius: 6px;
+      }
+      .workspace {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 1fr 240px;
+      }
+      @media (max-width: 720px) {
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+        .sidebar {
+          display: none;
+        }
+      }
+      .chat-main {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .feed {
+        flex: 1;
+        overflow-y: auto;
+        padding: 16px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .msg {
+        max-width: 75%;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .msg.self {
+        align-self: flex-end;
+        background: #1d2a4a;
+        border-color: #2f4680;
+      }
+      .msg-meta {
+        font-size: 0.78rem;
+        color: var(--muted);
+        margin-bottom: 4px;
+      }
+      .sys-msg {
+        align-self: center;
+        font-size: 0.82rem;
+        color: var(--muted);
+        padding: 2px 8px;
+      }
+      .sys-msg.err {
+        color: var(--err-text);
+      }
+      .composer {
+        padding: 12px 16px;
+        border-top: 1px solid var(--border);
+        background: var(--panel);
+        display: flex;
+        gap: 10px;
+      }
+      .composer textarea {
+        resize: none;
+        height: 44px;
+      }
+      .sidebar {
+        border-left: 1px solid var(--border);
+        background: var(--panel);
+        padding: 16px;
+        overflow-y: auto;
+      }
+      .participant-list {
+        list-style: none;
+        padding: 0;
+        margin: 10px 0 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .participant-item {
+        font-size: 0.92rem;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #3ecf8e;
+        flex-shrink: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- 1. Home View (/) -->
+    <main id="home-view" class="card hidden">
+      <h1>Roomkey</h1>
+      <p class="muted">
+        Ephemeral group chats. Rooms and messages vanish after the last member
+        leaves.
+      </p>
+
+      <div id="home-error" class="error-box hidden"></div>
+
+      <div class="stack" style="margin-top: 16px">
+        <button id="create-room-btn">Create a Group</button>
+      </div>
+
+      <div class="divider"></div>
+
+      <form id="join-code-form" class="stack">
+        <div>
+          <label for="join-code-input">Join with code</label>
+          <input
+            id="join-code-input"
+            type="text"
+            placeholder="e.g. K7M9P2X4"
+            maxlength="12"
+            autocomplete="off"
+            required
+          />
+        </div>
+        <button type="submit" class="secondary">Continue</button>
+      </form>
+    </main>
+
+    <!-- 2. Display Name Prompt (/room/{code}) -->
+    <main id="name-view" class="card hidden">
+      <h2>Join Room <span id="prompt-room-code" class="room-code"></span></h2>
+      <p class="muted" id="prompt-room-meta"></p>
+
+      <div
+        id="name-error"
+        class="error-box hidden"
+        style="margin-bottom: 12px"
+      ></div>
+
+      <form id="name-form" class="stack">
+        <div>
+          <label for="display-name-input">Choose a display name</label>
+          <input
+            id="display-name-input"
+            type="text"
+            placeholder="Alex"
+            maxlength="32"
+            autocomplete="off"
+            required
+          />
+        </div>
+        <button type="submit">Join Chat</button>
+        <button type="button" id="back-home-btn" class="secondary">Back</button>
+      </form>
+    </main>
+
+    <!-- 3. Active Chat View (/room/{code}) -->
+    <section id="chat-view" class="hidden">
+      <header class="topbar">
+        <div class="row">
+          <strong>Roomkey</strong>
+          <span id="header-room-code" class="room-code"></span>
+          <button id="copy-link-btn" class="secondary" type="button">
+            Copy Link
+          </button>
+        </div>
+        <div class="row">
+          <span id="participant-count-pill" class="muted"></span>
+          <button id="leave-btn" class="danger" type="button">Leave</button>
+        </div>
+      </header>
+
+      <div id="status-banner" class="banner hidden">
+        <span id="status-banner-text"></span>
+        <button id="banner-home-btn" class="secondary hidden" type="button">
+          Return Home
+        </button>
+      </div>
+
+      <div class="workspace">
+        <div class="chat-main">
+          <div id="feed" class="feed" aria-live="polite"></div>
+          <form id="message-form" class="composer">
+            <textarea
+              id="message-input"
+              placeholder="Write a message..."
+              maxlength="2000"
+            ></textarea>
+            <button id="send-btn" type="submit">Send</button>
+          </form>
+        </div>
+
+        <aside class="sidebar">
+          <h3>Participants</h3>
+          <ul id="participant-list" class="participant-list"></ul>
+        </aside>
+      </div>
+    </section>
+
+    <script type="module">
+      import { createRoomSocket } from "/static/room-socket.js";
+
+      const homeView = document.getElementById("home-view");
+      const nameView = document.getElementById("name-view");
+      const chatView = document.getElementById("chat-view");
+
+      const homeError = document.getElementById("home-error");
+      const createRoomBtn = document.getElementById("create-room-btn");
+      const joinCodeForm = document.getElementById("join-code-form");
+      const joinCodeInput = document.getElementById("join-code-input");
+
+      const promptRoomCode = document.getElementById("prompt-room-code");
+      const promptRoomMeta = document.getElementById("prompt-room-meta");
+      const nameError = document.getElementById("name-error");
+      const nameForm = document.getElementById("name-form");
+      const displayNameInput = document.getElementById("display-name-input");
+      const backHomeBtn = document.getElementById("back-home-btn");
+
+      const headerRoomCode = document.getElementById("header-room-code");
+      const copyLinkBtn = document.getElementById("copy-link-btn");
+      const participantCountPill = document.getElementById(
+        "participant-count-pill",
+      );
+      const leaveBtn = document.getElementById("leave-btn");
+
+      const statusBanner = document.getElementById("status-banner");
+      const statusBannerText = document.getElementById("status-banner-text");
+      const bannerHomeBtn = document.getElementById("banner-home-btn");
+
+      const feedEl = document.getElementById("feed");
+      const participantListEl = document.getElementById("participant-list");
+      const messageForm = document.getElementById("message-form");
+      const messageInput = document.getElementById("message-input");
+      const sendBtn = document.getElementById("send-btn");
+
+      let currentRouteCode = null;
+      let lastRenderedFeedCount = 0;
+      let lastRenderedFeedFirst = undefined;
+
+      const roomClient = createRoomSocket(renderChatState);
+
+      function showView(view) {
+        homeView.classList.toggle("hidden", view !== "home");
+        nameView.classList.toggle("hidden", view !== "name");
+        chatView.classList.toggle("hidden", view !== "chat");
+      }
+
+      function setBoxError(el, msg) {
+        el.textContent = msg || "";
+        el.classList.toggle("hidden", !msg);
+      }
+
+      function parseRouteCode() {
+        const match = window.location.pathname.match(
+          /^\/room\/([A-Za-z0-9]+)\/?$/,
+        );
+        return match ? match[1].toUpperCase() : null;
+      }
+
+      async function navigateToHome(errMsg = "") {
+        currentRouteCode = null;
+        if (window.location.pathname !== "/") {
+          history.pushState({}, "", "/");
+        }
+        setBoxError(homeError, errMsg);
+        showView("home");
+      }
+
+      async function navigateToRoom(code) {
+        const normalized = code.trim().toUpperCase();
+        currentRouteCode = normalized;
+        const targetPath = `/room/${encodeURIComponent(normalized)}`;
+        if (window.location.pathname !== targetPath) {
+          history.pushState({}, "", targetPath);
+        }
+
+        const check = await roomClient.checkRoomExists(normalized);
+        if (!check.exists) {
+          navigateToHome(`Room ${normalized} was not found or has closed.`);
+          return;
+        }
+
+        // Seamless refresh: auto-reclaim participant_id from sessionStorage if present.
+        if (roomClient.tryResumeSession(normalized)) {
+          showView("chat");
+          return;
+        }
+
+        promptRoomCode.textContent = normalized;
+        if (check.data) {
+          promptRoomMeta.textContent = `${check.data.participant_count} / ${check.data.max_participants} participants online`;
+        } else {
+          promptRoomMeta.textContent = "";
+        }
+        setBoxError(nameError, "");
+        showView("name");
+        displayNameInput.focus();
+      }
+
+      function renderChatState(state) {
+        if (!currentRouteCode) return;
+
+        // Rejected before ever entering chat (e.g., duplicate name or room full)
+        if (state.status === "idle") {
+          setBoxError(nameError, state.error);
+          showView("name");
+          return;
+        }
+
+        showView("chat");
+        headerRoomCode.textContent = state.roomCode || currentRouteCode;
+
+        // Status banner: Connecting... / Reconnecting... / Room closed
+        if (state.status === "connecting" || state.status === "reconnecting") {
+          statusBanner.className = "banner warn";
+          statusBannerText.textContent = state.statusMessage;
+          bannerHomeBtn.classList.add("hidden");
+        } else if (state.status === "closed") {
+          statusBanner.className = "banner error";
+          statusBannerText.textContent = `${state.statusMessage} — ${state.error}`;
+          bannerHomeBtn.classList.remove("hidden");
+        } else {
+          statusBanner.className = "banner hidden";
+          statusBannerText.textContent = "";
+          bannerHomeBtn.classList.add("hidden");
+        }
+
+        const isConnected = state.status === "connected";
+        messageInput.disabled = !isConnected;
+        sendBtn.disabled = !isConnected;
+
+        // Safe participant list rendering via textContent
+        participantCountPill.textContent = `${state.participants.length} online`;
+        participantListEl.replaceChildren();
+        for (const p of state.participants) {
+          const li = document.createElement("li");
+          li.className = "participant-item";
+
+          const dot = document.createElement("span");
+          dot.className = "dot";
+
+          const nameSpan = document.createElement("span");
+          nameSpan.textContent =
+            p.id === state.selfId ? `${p.name} (you)` : p.name;
+
+          li.append(dot, nameSpan);
+          participantListEl.appendChild(li);
+        }
+
+        // Safe message feed rendering via textContent (never innerHTML)
+        const firstFeedItem = state.feed[0];
+        if (
+          state.feed.length < lastRenderedFeedCount ||
+          firstFeedItem !== lastRenderedFeedFirst
+        ) {
+          feedEl.replaceChildren();
+          lastRenderedFeedCount = 0;
+        }
+
+        for (let i = lastRenderedFeedCount; i < state.feed.length; i++) {
+          const item = state.feed[i];
+          if (item.kind === "chat") {
+            const wrap = document.createElement("div");
+            wrap.className =
+              item.senderId === state.selfId ? "msg self" : "msg";
+
+            const meta = document.createElement("div");
+            meta.className = "msg-meta";
+            const timeStr = new Date(item.timestampMs).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            });
+            meta.textContent = `${item.senderName} • ${timeStr}`;
+
+            const body = document.createElement("div");
+            body.textContent = item.body;
+
+            wrap.append(meta, body);
+            feedEl.appendChild(wrap);
+          } else {
+            const sys = document.createElement("div");
+            sys.className = item.kind === "error" ? "sys-msg err" : "sys-msg";
+            sys.textContent = item.text;
+            feedEl.appendChild(sys);
+          }
+        }
+        lastRenderedFeedCount = state.feed.length;
+        lastRenderedFeedFirst = firstFeedItem;
+        feedEl.scrollTop = feedEl.scrollHeight;
+      }
+
+      // Event Listeners
+      createRoomBtn.addEventListener("click", async () => {
+        setBoxError(homeError, "");
+        createRoomBtn.disabled = true;
+        try {
+          const res = await fetch("/api/rooms", { method: "POST" });
+          const data = await res.json();
+          if (!res.ok) {
+            setBoxError(homeError, data.message || "Failed to create room.");
+            return;
+          }
+          await navigateToRoom(data.code);
+        } catch {
+          setBoxError(homeError, "Network error creating room.");
+        } finally {
+          createRoomBtn.disabled = false;
+        }
+      });
+
+      joinCodeForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const code = joinCodeInput.value.trim().toUpperCase();
+        if (!code) return;
+        await navigateToRoom(code);
+      });
+
+      nameForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const name = displayNameInput.value.trim();
+        if (!name || !currentRouteCode) return;
+        setBoxError(nameError, "");
+        lastRenderedFeedCount = 0;
+        feedEl.replaceChildren();
+        roomClient.connect(currentRouteCode, name);
+      });
+
+      backHomeBtn.addEventListener("click", () => navigateToHome());
+      bannerHomeBtn.addEventListener("click", () => {
+        roomClient.leave();
+        navigateToHome();
+      });
+
+      leaveBtn.addEventListener("click", () => {
+        // Explicit Leave deletes session & notifies server immediately (unlike tab refresh)
+        roomClient.leave();
+        lastRenderedFeedCount = 0;
+        feedEl.replaceChildren();
+        navigateToHome();
+      });
+
+      copyLinkBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(window.location.href);
+          copyLinkBtn.textContent = "Copied!";
+          setTimeout(() => {
+            copyLinkBtn.textContent = "Copy Link";
+          }, 1500);
+        } catch {
+          // Clipboard fallback ignored
+        }
+      });
+
+      messageForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (roomClient.sendMessage(messageInput.value)) {
+          messageInput.value = "";
+        }
+      });
+
+      messageInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          messageForm.requestSubmit();
+        }
+      });
+
+      window.addEventListener("popstate", () => {
+        const code = parseRouteCode();
+        if (code) {
+          navigateToRoom(code);
+        } else {
+          roomClient.leave();
+          navigateToHome();
+        }
+      });
+
+      // Boot
+      const initialCode = parseRouteCode();
+      if (initialCode) {
+        navigateToRoom(initialCode);
+      } else {
+        navigateToHome();
+      }
+    </script>
+  </body>
+</html>
